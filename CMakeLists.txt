@@ -94,8 +94,15 @@ file(GLOB HANDLER_ENTIRES_PATHS
      "${ENTIRES_PATHS}/*.hpp"
 )
 
+# Добавляем одб-шный заголовок для всех сущностей
+set(ALL_ENTITIES_HEADER "${CMAKE_CURRENT_BINARY_DIR}/AllEntities-odb.hxx")
+file(WRITE "${ALL_ENTITIES_HEADER}" "#pragma once\n\n")
+
 foreach(header IN LISTS HANDLER_ENTIRES_PATHS)
     get_filename_component(name_we "${header}" NAME_WLE)
+
+    file(APPEND "${ALL_ENTITIES_HEADER}" "#include \"${name_we}-odb.hxx\"\n")
+
     list(APPEND ALL_ODB_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/${name_we}-odb.cxx")
     
     add_custom_command(
@@ -142,6 +149,12 @@ target_include_directories(${PROJECT_NAME}
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC ODB::odb ${ODB_TARGET_NAME})
+
+# Автоматически подключаем все сгенерированные ODB-сущности только в проекты,
+# которые используют OdbDatabase (не затрагивая сборку самой OdbDatabase)
+target_compile_options(${PROJECT_NAME} INTERFACE
+    "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:NAME>,${PROJECT_NAME}>>>:-include;${ALL_ENTITIES_HEADER}>"
+)
 
 # =====================================================================
 # 4. Тесты

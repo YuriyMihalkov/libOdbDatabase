@@ -50,14 +50,14 @@
 2. **Система сборки CMake** версии 3.15 или выше.
 3. **Клиентские библиотеки PostgreSQL**: `libpq-dev` (для Linux) или официальный PostgreSQL SDK.
 4. **Компилятор ODB**: утилита командной строки `odb`.
-5. **Рантайм-библиотеки ODB для PostgreSQL**: `libodb` и `libodb-pgsql`.
+5. **Рантайм-библиотеки ODB для PostgreSQL**: `libodb`, а атк же `libodb-pgsql` или `libodb-sqlite`.
 
 ### Установка dependencies (на примере Ubuntu/Debian):
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential cmake libpq-dev
-sudo apt install postgresql-server-dev-all postgresql
-sudo apt-get install odb libodb-dev libodb-pgsql-dev
+sudo apt install postgresql-server-dev-all postgresql sqlite3
+sudo apt-get install odb libodb-dev libodb-pgsql-dev libodb-sqlite
 ```
 
 ---
