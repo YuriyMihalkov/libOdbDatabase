@@ -40,8 +40,6 @@ endforeach()
 
 find_package(ODB REQUIRED COMPONENTS ${ODB_DATABASE_TYPE})
 
-message(CMAKE_WARN_DEPRECATED "LIBODB = '${ODB_LIBODB_LIBRARIES}' | SQLITE = '${ODB_SQLITE_LIBRARIES}'")
-
 # Используем именно базовую библиотеку ODB_LIBODB_LIBRARIES (а не ODB_LIBRARIES, где порядок сломан)
 if(NOT TARGET ODB::odb)
     add_library(ODB::odb INTERFACE IMPORTED)
