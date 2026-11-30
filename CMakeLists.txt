@@ -40,20 +40,28 @@ endforeach()
 
 find_package(ODB REQUIRED COMPONENTS ${ODB_DATABASE_TYPE})
 
-# Создаем интерфейсный таргет-обертку, если его нет
+message(CMAKE_WARN_DEPRECATED "LIBODB = '${ODB_LIBODB_LIBRARIES}' | SQLITE = '${ODB_SQLITE_LIBRARIES}'")
+
+# Используем именно базовую библиотеку ODB_LIBODB_LIBRARIES (а не ODB_LIBRARIES, где порядок сломан)
 if(NOT TARGET ODB::odb)
     add_library(ODB::odb INTERFACE IMPORTED)
     set_target_properties(ODB::odb PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${ODB_INCLUDE_DIRS}"
-        INTERFACE_LINK_LIBRARIES "${ODB_LIBRARIES}"
+        INTERFACE_LINK_LIBRARIES "${ODB_LIBODB_LIBRARIES}"
     )
 endif()
 
 if(NOT TARGET ${ODB_TARGET_NAME})
     add_library(${ODB_TARGET_NAME} INTERFACE IMPORTED)
-    set_target_properties(${ODB_TARGET_NAME} PROPERTIES
-        INTERFACE_LINK_LIBRARIES "${ODB_PGSQL_LIBRARIES};ODB::odb"
-    )
+    if(ODB_DATABASE_TYPE STREQUAL "pgsql")
+        set_target_properties(${ODB_TARGET_NAME} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${ODB_PGSQL_LIBRARIES};ODB::odb"
+        )
+    elseif(ODB_DATABASE_TYPE STREQUAL "sqlite")
+        set_target_properties(${ODB_TARGET_NAME} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${ODB_SQLITE_LIBRARIES};ODB::odb"
+        )
+    endif()
 endif()
 
 if(NOT DEFINED ODB_DATABASE_DISABLE_TEST)
