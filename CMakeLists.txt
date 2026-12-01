@@ -6,8 +6,6 @@ option(ENABLE_SANITIZERS "Enable Address and Undefined Behavior Sanitizers" OFF)
 
 if(ENABLE_SANITIZERS)
     message(STATUS "Building with Address and Undefined Behavior Sanitizers")
-    
-    # 2. Добавляем флаги компиляции и линковки
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address,undefined)
 endif()
@@ -18,6 +16,13 @@ endif()
 
 if(NOT DEFINED ODB_DATABASE_TYPE)
     set(ODB_DATABASE_TYPE "pgsql" CACHE STRING "Type of database" FORCE)
+endif()
+
+# Опция статической линковки ODB и системного рантайма (по умолчанию ON для MinGW)
+if(MINGW)
+    option(ODB_STATIC_LINK "Link ODB and runtime libraries statically" ON)
+else()
+    option(ODB_STATIC_LINK "Link ODB and runtime libraries statically" OFF)
 endif()
 
 # Выбираем тип базы данных
@@ -32,6 +37,12 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Если включена статическая линковка в MinGW, заставляем find_library предпочитать .a перед .dll.a
+if(ODB_STATIC_LINK AND MINGW)
+    set(_ORIG_FIND_LIBRARY_SUFFIXES ${CMAKE_FIND_LIBRARY_SUFFIXES})
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".a" ${CMAKE_FIND_LIBRARY_SUFFIXES})
+endif()
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/")
 file(GLOB CMAKE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/*.cmake")
 foreach(FILE_PATH ${CMAKE_FILES})
@@ -40,20 +51,48 @@ endforeach()
 
 find_package(ODB REQUIRED COMPONENTS ${ODB_DATABASE_TYPE})
 
-# Создаем интерфейсный таргет-обертку, если его нет
+# Для SQLite при статической линковке также ищем саму библиотеку sqlite3 (libsqlite3.a)
+set(_EXTRA_DB_LIBS "")
+if(ODB_DATABASE_TYPE STREQUAL "sqlite")
+    find_library(SQLITE3_LIBRARY NAMES sqlite3 libsqlite3)
+    if(SQLITE3_LIBRARY)
+        list(APPEND _EXTRA_DB_LIBS "${SQLITE3_LIBRARY}")
+    endif()
+endif()
+
+# Возвращаем стандартные суффиксы поиска для остальных библиотек проекта (например, GTest или Qt)
+if(ODB_STATIC_LINK AND MINGW)
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ${_ORIG_FIND_LIBRARY_SUFFIXES})
+endif()
+
+# Используем базовую библиотеку ODB_LIBODB_LIBRARIES
 if(NOT TARGET ODB::odb)
     add_library(ODB::odb INTERFACE IMPORTED)
     set_target_properties(ODB::odb PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${ODB_INCLUDE_DIRS}"
-        INTERFACE_LINK_LIBRARIES "${ODB_LIBRARIES}"
+        INTERFACE_LINK_LIBRARIES "${ODB_LIBODB_LIBRARIES}"
     )
 endif()
 
 if(NOT TARGET ${ODB_TARGET_NAME})
     add_library(${ODB_TARGET_NAME} INTERFACE IMPORTED)
-    set_target_properties(${ODB_TARGET_NAME} PROPERTIES
-        INTERFACE_LINK_LIBRARIES "${ODB_PGSQL_LIBRARIES};ODB::odb"
-    )
+    
+    if(ODB_DATABASE_TYPE STREQUAL "pgsql")
+        set(_DB_DRIVER_LIBS "${ODB_PGSQL_LIBRARIES}")
+    elseif(ODB_DATABASE_TYPE STREQUAL "sqlite")
+        set(_DB_DRIVER_LIBS "${ODB_SQLITE_LIBRARIES}")
+    endif()
+
+    # При статической линковке оборачиваем драйвер в --whole-archive, чтобы линкер не вырезал регистрацию схемы БД
+    if(ODB_STATIC_LINK AND MINGW AND _DB_DRIVER_LIBS MATCHES "\\.a$")
+        set_target_properties(${ODB_TARGET_NAME} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "-Wl,--whole-archive;${_DB_DRIVER_LIBS};-Wl,--no-whole-archive;${_EXTRA_DB_LIBS};ODB::odb"
+        )
+    else()
+        set_target_properties(${ODB_TARGET_NAME} PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_DB_DRIVER_LIBS};${_EXTRA_DB_LIBS};ODB::odb"
+        )
+    endif()
 endif()
 
 if(NOT DEFINED ODB_DATABASE_DISABLE_TEST)
@@ -94,8 +133,15 @@ file(GLOB HANDLER_ENTIRES_PATHS
      "${ENTIRES_PATHS}/*.hpp"
 )
 
+# Добавляем одб-шный заголовок для всех сущностей
+set(ALL_ENTITIES_HEADER "${CMAKE_CURRENT_BINARY_DIR}/AllEntities-odb.hxx")
+file(WRITE "${ALL_ENTITIES_HEADER}" "#pragma once\n\n")
+
 foreach(header IN LISTS HANDLER_ENTIRES_PATHS)
     get_filename_component(name_we "${header}" NAME_WLE)
+
+    file(APPEND "${ALL_ENTITIES_HEADER}" "#include \"${name_we}-odb.hxx\"\n")
+
     list(APPEND ALL_ODB_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/${name_we}-odb.cxx")
     
     add_custom_command(
@@ -138,10 +184,30 @@ target_include_directories(${PROJECT_NAME}
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}"
         "${ENTIRES_PATHS}"
-	${ODB_INCLUDE_DIRS}
+        ${ODB_INCLUDE_DIRS}
 )
 
-target_link_libraries(${PROJECT_NAME} PUBLIC ODB::odb ${ODB_TARGET_NAME})
+# Важно: драйвер БД (${ODB_TARGET_NAME}) должен идти ПЕРЕД базовой библиотекой (ODB::odb) для линкера MinGW
+target_link_libraries(${PROJECT_NAME} PUBLIC ${ODB_TARGET_NAME} ODB::odb)
+
+# Гарантируем, что все *-odb.hxx сгенерируются ДО сканирования зависимостей в других таргетах
+# (соберите ALL_ODB_HEADERS в цикле foreach по аналогии с ALL_ODB_SOURCES)
+add_custom_target(${PROJECT_NAME}_codegen DEPENDS ${ALL_ODB_HEADERS})
+add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_codegen)
+
+# Передаем -include только обычным C++ таргетам, игнорируя саму OdbDatabase и синтетические таргеты модулей C++20 (@cmake_cxx_std...)
+target_compile_options(${PROJECT_NAME} INTERFACE
+    "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:NAME>,${PROJECT_NAME}>>,$<NOT:$<BOOL:$<TARGET_PROPERTY:CXX_MODULE_STD>>>>:-include;${ALL_ENTITIES_HEADER}>"
+)
+
+# Пробрасываем статическую линковку рантайма MinGW всем исполняемым файлам, использующим OdbDatabase
+if(ODB_STATIC_LINK AND MINGW)
+    target_link_options(${PROJECT_NAME} INTERFACE
+        -static
+        -static-libgcc
+        -static-libstdc++
+    )
+endif()
 
 # =====================================================================
 # 4. Тесты
