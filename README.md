@@ -50,14 +50,14 @@
 2. **Система сборки CMake** версии 3.15 или выше.
 3. **Клиентские библиотеки PostgreSQL**: `libpq-dev` (для Linux) или официальный PostgreSQL SDK.
 4. **Компилятор ODB**: утилита командной строки `odb`.
-5. **Рантайм-библиотеки ODB для PostgreSQL**: `libodb` и `libodb-pgsql`.
+5. **Рантайм-библиотеки ODB для PostgreSQL**: `libodb`, а атк же `libodb-pgsql` или `libodb-sqlite`.
 
 ### Установка dependencies (на примере Ubuntu/Debian):
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential cmake libpq-dev
-sudo apt install postgresql-server-dev-all postgresql
-sudo apt-get install odb libodb-dev libodb-pgsql-dev
+sudo apt install postgresql-server-dev-all postgresql sqlite3
+sudo apt-get install odb libodb-dev libodb-pgsql-dev libodb-sqlite
 ```
 
 ---
@@ -159,7 +159,7 @@ createuser -U postgres -d %USERNAME%
 
 2. Создание базы данных, с которой будет работать сервер
 
-По умолчанию используется имя `kpiok`, но вы можете дать любое имя и указать его при запуске сервера:
+По умолчанию используется имя `my_database`, но вы можете дать любое имя и указать его при запуске сервера:
 
 ```shell
 createdb my_database
@@ -181,7 +181,7 @@ cd libOdbDatabase
 mkdir build && cd build
 
 # 3. Сконфигурируйте проект
-cmake -DCMAKE_BUILD_TYPE=Release ..
+cmake -DCMAKE_BUILD_TYPE=Release -DODB_DATABASE_TYPE="sqlite" ..
 
 # 4. Скомпилируйте проект и тесты
 cmake --build .
@@ -197,14 +197,8 @@ cmake --build .
 # 1. Перейдите в папку сборки
 cd build
 
-# 2. Добавьте пути к DLL компилятора и ORM в переменную окружения PATH (чтобы тесты/программы запускались)
-$env:PATH = "<Путь к компиляторуMinGW>\bin;<Путь к папке с ORM ODB>\bin;" + $env:PATH
-
-# 3. Укажите пути к заголовочным файлам для компилятора MinGW
-$env:CPATH = "<Путь к папке с ORM ODB>\include"
-
-# 4. Сконфигурируйте проект с указанием путей поиска для CMake (разделитель путей внутри переменной — точка с запятой, взятая в кавычки)
-cmake -DCMAKE_PREFIX_PATH="<Путь к папке с ORM ODB>;<Путь к gtest>" -DCMAKE_BUILD_TYPE=Release ..
+# 2. Сконфигурируйте проект с указанием путей поиска для CMake (разделитель путей внутри переменной — точка с запятой, взятая в кавычки)
+cmake -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="C:/dev/Qt/6.12/Tools/mingw1310_64/bin/g++.exe" -DCMAKE_PREFIX_PATH="C:/dev/libodb;C:/dev/sqlite;C:/dev/gtest;C:/dev/build2" -DCMAKE_BUILD_TYPE=Release -DODB_DATABASE_TYPE="sqlite" -DODB_INCLUDE_PATH="C:/dev/libodb/include"  -DODB_LIBRARY_PATH="C:/dev/libodb/lib" -DODB_BIN_PATH="C:/dev/build2/bin" -DCMAKE_CXX_FLAGS="-IC:/dev/sqlite/include" ..
 
 # 5. Скомпилируйте проект
 cmake --build .
@@ -213,9 +207,7 @@ cmake --build .
 **Пример:**
 ```cmd
 cd build
-$env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-$env:CPATH = "C:\Dev\orm_odb\include"
-cmake -DCMAKE_PREFIX_PATH="C:/Dev/orm_odb;C:/Dev/gtest" -DCMAKE_BUILD_TYPE=Release ..
+cmake -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="C:/dev/Qt/6.12/Tools/mingw1310_64/bin/g++.exe" -DCMAKE_PREFIX_PATH="C:/dev/libodb;C:/dev/sqlite;C:/dev/gtest;C:/dev/build2" -DCMAKE_BUILD_TYPE=Release -DODB_DATABASE_TYPE="sqlite" -DODB_INCLUDE_PATH="C:/dev/libodb/include"  -DODB_LIBRARY_PATH="C:/dev/libodb/lib" -DODB_BIN_PATH="C:/dev/build2/bin" -DCMAKE_CXX_FLAGS="-IC:/dev/sqlite/include" ..
 cmake --build .
 ```
 </details>

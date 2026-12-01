@@ -6,14 +6,14 @@
     ],
     "cmake.configureSettings": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "1",
-        "CMAKE_CXX_COMPYLER": "clang++",
-        //"CMAKE_BUILD_TYPE": "Release",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_POLICY_VERSION_MINIMUM": 3.5,
-        "ENABLE_SANITIZERS": "ON",
-        "ODB_DATABASE_TYPE": "sqlite"
-        // "SANITIZER_TYPE": "Address",
-        // "SANITIZER_TYPE": "Thread"
+        "ODB_DATABASE_TYPE": "sqlite",
+        "CMAKE_PREFIX_PATH": "C:/dev/libodb;C:/dev/sqlite;C:/dev/gtest;C:/dev/build2",
+        "ODB_INCLUDE_PATH": "C:/dev/libodb/include",
+        "ODB_LIBRARY_PATH": "C:/dev/libodb/lib",
+        "ODB_BIN_PATH": "C:/dev/build2/bin",
+        "CMAKE_CXX_FLAGS": "-IC:/dev/sqlite/include"
     },
     "[dockercompose]": {
         "editor.tabSize": 2

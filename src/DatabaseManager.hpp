@@ -42,7 +42,7 @@ private:
                         );
 #elif defined(ODB_DATABASE_TYPE_SQLITE)
             dataBase = std::make_unique<odb::sqlite::database>(
-                            DATABASE_NAME, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+                            DATABASE_NAME ".db", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
                         );
 #else
 #  error "КРИТИЧЕСКАЯ ОШИБКА: CMake не передал ни ODB_DATABASE_TYPE_PGSQL, ни ODB_DATABASE_TYPE_SQLITE!"
