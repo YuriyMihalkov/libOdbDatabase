@@ -133,31 +133,36 @@ show_dir_win11:
   variables:
     GIT_LFS_SKIP_SMUDGE: 0
     CMAKE_GENERATOR: "MinGW Makefiles"
-    CMAKE_PREFIX_PATH: "C:/Dev/msys64/ucrt64/lib;C:/Dev/libodb;C:/Dev/gtest"
+    CMAKE_PREFIX_PATH: "C:/Dev/libodb;C:/Dev/msys2/ucrt64;C:/Dev/gtest"
+    CMAKE_C_COMPILER: "C:/Dev/Qt/6.12/Tools/mingw1310_64/bin/gcc.exe"
+    CMAKE_CXX_COMPILER: "C:/Dev/Qt/6.12/Tools/mingw1310_64/bin/g++.exe"
+    ODB_ROOT: "C:/Dev/libodb"
+    CMAKE_CXX_STANDARD_LIBRARIES: "C:/Dev/msys2/ucrt64/lib/libpq.dll.a -lws2_32"
   before_script:
     - Get-ChildItem ./
     - if (Test-Path build) { Remove-Item -Recurse -Force build }
     - New-Item -ItemType Directory -Force -Path build
+    - $env:PATH = "C:\Dev\Qt\6.12\Tools\mingw1310_64\bin;C:\Dev\libodb\bin;C:\Dev\msys2\ucrt64\bin;" + $env:PATH
+    - $env:CPATH = "C:\Dev\libodb\include;C:\Dev\msys2\ucrt64\include"
   script:
     - cd build
-    - $env:PATH = "C:\Dev\Qt\6.12\Tools\mingw1310_64\bin;C:\Dev\libodb\bin;C:\Dev\msys64\ucrt64\bin;" + $env:PATH
-    - $env:CPATH = "C:\Dev\libodb\include;C:\Dev\msys64\ucrt64\include"
     - cmake -G "$env:CMAKE_GENERATOR" `
         -DCMAKE_BUILD_TYPE=$env:CMAKE_BUILD_TYPE `
+        -DCMAKE_C_COMPILER="$env:CMAKE_C_COMPILER" `
+        -DCMAKE_CXX_COMPILER="$env:CMAKE_CXX_COMPILER" `
         -DCMAKE_PREFIX_PATH="$env:CMAKE_PREFIX_PATH" `
+        -DODB_ROOT="$env:ODB_ROOT" `
+        -DCMAKE_CXX_STANDARD_LIBRARIES="$env:CMAKE_CXX_STANDARD_LIBRARIES" `
         $env:CMAKE_FLAGS ..
     - cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
 
 .test_windows_template:
   stage: test_pgsql
   interruptible: true
+  before_script:
+    - $env:PATH = "C:\Dev\Qt\6.12\Tools\mingw1310_64\bin;C:\Dev\libodb\bin;C:\Dev\msys2\ucrt64\bin;" + $env:PATH
   script:
     - if (Test-Path build) { cd build }
-    - $env:PATH = "C:\Dev\Qt\6.12\Tools\mingw1310_64\bin;C:\Dev\libodb\bin;C:\Dev\msys64\ucrt64\bin;" + $env:PATH
     - ctest --output-on-failure
 
 # ==========================================
