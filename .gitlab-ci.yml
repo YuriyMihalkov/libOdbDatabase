@@ -1,173 +1,145 @@
 stages:
-  - show_dir
   - build_pgsql
   - test_pgsql
-  - clear
   - build_sqlite
-  - test_sqIte
-  # - distr
+  - test_sqlite
+  - distr
 
 # ==========================================
-# ИНФОРМАЦИЯ О ДИРЕКТОРИЯХ
+# ОБЩИЕ ПРАВИЛА (чтобы не дублировать в каждом джобе)
 # ==========================================
-show_dir_linux:
-  stage: show_dir
+.rules_template:
+  rules:
+    - if: $CI_COMMIT_TAG
+      variables:
+        CMAKE_BUILD_TYPE: "Release"
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+      variables:
+        CMAKE_BUILD_TYPE: "Debug"
+        CMAKE_FLAGS: "-DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE"
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      variables:
+        CMAKE_BUILD_TYPE: "Release"
+        CMAKE_FLAGS: "-DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON"
+
+# ==========================================
+# ШАБЛОНЫ ДЛЯ LINUX (Debian 13)
+# ==========================================
+.build_linux_template:
+  stage: build_pgsql
+  interruptible: true
+  variables:
+    GIT_LFS_SKIP_SMUDGE: 0
+    CMAKE_GENERATOR: "Unix Makefiles"
+  before_script:
+    - ls -la ./
+    - mkdir -p build
   script:
-    - pwd
+    - cd build
+    - cmake -G "$CMAKE_GENERATOR" -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE $CMAKE_FLAGS .. && cmake --build .
+  artifacts:
+    expire_in: 1 hour
+    paths:
+      - build/
   tags:
     - Debian13Runner
 
-show_dir_arch_docker:
-  stage: show_dir
-  image: ubuntu2204_forprojectcontrol-cpp-dev
+.test_linux_template:
+  stage: test_pgsql
+  interruptible: true
   script:
-    - pwd
+    - cd build
+    - ctest --output-on-failure
+  tags:
+    - Debian13Runner
+
+# ==========================================
+# ШАБЛОНЫ ДЛЯ DOCKER (Ubuntu 24)
+# ==========================================
+.build_docker_template:
+  stage: build_pgsql
+  image: ubuntu2204_forprojectcontrol-cpp-dev
+  interruptible: true
+  variables:
+    GIT_LFS_SKIP_SMUDGE: 0
+    CMAKE_GENERATOR: "Ninja"
+  before_script:
+    - ls -la ./
+    - mkdir -p build
+  script:
+    - cd build
+    - cmake -G "$CMAKE_GENERATOR" -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE $CMAKE_FLAGS .. && cmake --build .
+  artifacts:
+    expire_in: 1 hour
+    paths:
+      - build/
   tags:
     - Ubuntu.24
 
-show_dir_win10:
-  stage: show_dir
+.test_docker_template:
+  stage: test_pgsql
+  image: ubuntu2204_forprojectcontrol-cpp-dev
+  interruptible: true
   script:
-    - Get-Location
+    - cd build
+    - ctest --output-on-failure
   tags:
-    - Windows10
+    - Ubuntu.24
 
-show_dir_win11:
-  stage: show_dir
+# ==========================================
+# ШАБЛОНЫ ДЛЯ WINDOWS (10 и 11)
+# ==========================================
+.build_windows_template:
+  stage: build_pgsql
+  interruptible: true
+  variables:
+    GIT_LFS_SKIP_SMUDGE: 0
+    CMAKE_GENERATOR: "MinGW Makefiles"
+    # ВАЖНО: добавлены пути к libodb и libodb-pgsql
+    CMAKE_PREFIX_PATH: "C:/Dev/orm_odb;C:/Dev/orm_odb/libodb;C:/Dev/orm_odb/libodb-pgsql;C:/Dev/gtest"
+  before_script:
+    - Get-ChildItem ./
+    - if (Test-Path build) { Remove-Item -Recurse -Force build } # Исправлена опечатка
+    - New-Item -ItemType Directory -Force -Path build
   script:
-    - Get-Location
-  tags:
-    - Windows11
+    - cd build
+    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
+    - $env:CPATH = "C:\Dev\orm_odb\include"
+    - cmake -G "$env:CMAKE_GENERATOR" -DCMAKE_BUILD_TYPE=$env:CMAKE_BUILD_TYPE -DCMAKE_PREFIX_PATH="$env:CMAKE_PREFIX_PATH" $env:CMAKE_FLAGS ..
+    - cmake --build .
+  artifacts:
+    expire_in: 1 hour
+    paths:
+      - build/
+
+.test_windows_template:
+  stage: test_pgsql
+  interruptible: true
+  script:
+    - if (Test-Path build) { cd build }
+    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
+    - ctest --output-on-failure
 
 # ==========================================
 # СБОРКА PGSQL
 # ==========================================
 build-pgsql_debian13:
-  stage: build_pgsql
-  interruptible: true
-  variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-  needs: []
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-        CMAKE_GENERATOR: "Unix Makefiles"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON -DODB_DATABASE_TYPE:STRING=sqlite"
-        CMAKE_GENERATOR: "Unix Makefiles"
-  before_script:
-    - ls -la ./
-    - mkdir -p build
-  script:
-    - cd build
-    - cmake ${CMAKE_FLAGS} .. && cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+  extends: [.build_linux_template, .rules_template]
   tags:
     - Debian13Runner
 
 build-pgsql_arch-docker:
-  stage: build_pgsql
-  image: ubuntu2204_forprojectcontrol-cpp-dev
-  interruptible: true
-  variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-  needs: []
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-        CMAKE_GENERATOR: "Ninja"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON -DODB_DATABASE_TYPE:STRING=sqlite"
-        CMAKE_GENERATOR: "Ninja"
-  before_script:
-    - ls -la ./
-    - mkdir -p build
-  script:
-    - cd build
-    - cmake ${CMAKE_FLAGS} .. && cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+  extends: [.build_docker_template, .rules_template]
   tags:
     - Ubuntu.24
-      
+
 build-pgsql_windows10:
-  stage: build_pgsql
-  interruptible: true
-  variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-    CMAKE_GENERATOR: "MinGW Makefiles" # Вынесли сюда, теперь работает для всех правил
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON -DODB_DATABASE_TYPE:STRING=sqlite"
-  before_script:
-    - Get-ChildItem ./                 
-    - if (Test-Path build) { Remove-Item -Recurve -Force build }
-    - New-Item -ItemType Directory -Force -Path build
-  script:
-    - cd build
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - $env:CPATH = "C:\Dev\orm_odb\include"
-    - cmake $env:CMAKE_FLAGS "-DCMAKE_PREFIX_PATH=C:/Dev/orm_odb;C:/Dev/gtest" .. 
-    - cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+  extends: [.build_windows_template, .rules_template]
   tags:
     - Windows10
 
 build-pgsql_windows11:
-  stage: build_pgsql
-  interruptible: true
-  variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-    CMAKE_GENERATOR: "MinGW Makefiles" # Вынесли сюда, теперь работает для всех правил
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON -DODB_DATABASE_TYPE:STRING=sqlite"
-  before_script:
-    - Get-ChildItem ./                 
-    - if (Test-Path build) { Remove-Item -Recurve -Force build }
-    - New-Item -ItemType Directory -Force -Path build
-  script:
-    - cd build
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - $env:CPATH = "C:\Dev\orm_odb\include"
-    - cmake $env:CMAKE_FLAGS "-DCMAKE_PREFIX_PATH=C:/Dev/orm_odb;C:/Dev/gtest" .. 
-    - cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+  extends: [.build_windows_template, .rules_template]
   tags:
     - Windows11
 
@@ -175,96 +147,22 @@ build-pgsql_windows11:
 # ТЕСТИРОВАНИЕ PGSQL
 # ==========================================
 test-pgsql_debian13:
-  stage: test_pgsql
-  interruptible: true
-  needs:
-    - job: build-pgsql_debian13 
-      artifacts: true
-  script:
-    - cd build
-    - ctest --output-on-failure 
-  tags:
-    - Debian13Runner
+  extends: [.test_linux_template, .rules_template]
+  needs: [build-pgsql_debian13]
 
 test-pgsql_arch-docker:
-  stage: test_pgsql
-  image: ubuntu2204_forprojectcontrol-cpp-dev
-  interruptible: true
-  needs: 
-    - job: build-pgsql_arch-docker
-      artifacts: true
-  script:
-    - cd build
-    - ctest --output-on-failure
-  tags:
-    - Ubuntu.24
+  extends: [.test_docker_template, .rules_template]
+  needs: [build-pgsql_arch-docker]
 
 test-pgsql_windows10:
-  stage: test_pgsql
-  interruptible: true
-  needs:
-    - job: build-pgsql_windows10 
-      artifacts: true
-  script:
-    - if (Test-Path build) { cd build }
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - ctest --output-on-failure
+  extends: [.test_windows_template, .rules_template]
+  needs: [build-pgsql_windows10]
   tags:
     - Windows10
 
 test-pgsql_windows11:
-  stage: test_pgsql
-  interruptible: true
-  needs:
-    - job: build-pgsql_windows11 
-      artifacts: true
-  script:
-    - if (Test-Path build) { cd build }
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - ctest --output-on-failure
-  tags:
-    - Windows11
-
-# ==========================================
-# ОЧИСТКА ВСЕХ СБОРОК
-# ==========================================
-clear-debian13:
-  stage: clear
-  needs:
-    - job: test-pgsql_debian13
-  script:
-    - cd ..
-    - rm -rf ./build
-  tags:
-    - Debian13Runner
-
-clear-arch-docker:
-  stage: clear
-  needs:
-    - job: test-pgsql_arch-docker
-  script:
-    - cd ..
-    - rm -rf ./build
-  tags:
-    - Ubuntu.24
-
-clear-windows10:
-  stage: clear
-  needs:
-    - job: test-pgsql_windows10
-  script:
-    - cd ..
-    - if (Test-Path ./build) { Remove-Item -Recurse -Force ./build }
-  tags:
-    - Windows10
-
-clear-windows11:
-  stage: clear
-  needs:
-    - job: test-pgsql_windows11
-  script:
-    - cd ..
-    - if (Test-Path ./build) { Remove-Item -Recurse -Force ./build }
+  extends: [.test_windows_template, .rules_template]
+  needs: [build-pgsql_windows11]
   tags:
     - Windows11
 
@@ -272,261 +170,76 @@ clear-windows11:
 # СБОРКА SQLITE
 # ==========================================
 build-sqlite_debian13:
+  extends: [.build_linux_template, .rules_template]
   stage: build_sqlite
-  interruptible: true
+  needs: [test-pgsql_debian13]
   variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-  needs: 
-    - job: clear-debian13
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-        CMAKE_GENERATOR: "Unix Makefiles"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON"
-        CMAKE_GENERATOR: "Unix Makefiles"
-  before_script:
-    - ls -la ./
-    - mkdir -p build
-  script:
-    - cd build
-    - cmake ${CMAKE_FLAGS} .. && cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
-  tags:
-    - Debian13Runner
+    CMAKE_FLAGS: "-DODB_DATABASE_TYPE:STRING=sqlite"
 
 build-sqlite_arch-docker:
+  extends: [.build_docker_template, .rules_template]
   stage: build_sqlite
-  image: ubuntu2204_forprojectcontrol-cpp-dev
-  interruptible: true
+  needs: [test-pgsql_arch-docker]
   variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-  needs: 
-    - job: clear-arch-docker
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-        CMAKE_GENERATOR: "Ninja"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON"
-        CMAKE_GENERATOR: "Ninja"
-  before_script:
-    - ls -la ./
-    - mkdir -p build
-  script:
-    - cd build
-    - cmake ${CMAKE_FLAGS} .. && cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
-  tags:
-    - Ubuntu.24
-      
+    CMAKE_FLAGS: "-DODB_DATABASE_TYPE:STRING=sqlite"
+
 build-sqlite_windows10:
+  extends: [.build_windows_template, .rules_template]
   stage: build_sqlite
-  interruptible: true
+  needs: [test-pgsql_windows10]
   variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-    CMAKE_GENERATOR: "MinGW Makefiles" # Вынесли сюда, теперь работает для всех правил
-  needs: 
-    - job: clear-windows10
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON"
-  before_script:
-    - Get-ChildItem ./                 
-    - if (Test-Path build) { Remove-Item -Recurve -Force build }
-    - New-Item -ItemType Directory -Force -Path build
-  script:
-    - cd build
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - $env:CPATH = "C:\Dev\orm_odb\include"
-    - cmake $env:CMAKE_FLAGS "-DCMAKE_PREFIX_PATH=C:/Dev/orm_odb;C:/Dev/gtest" .. 
-    - cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+    CMAKE_FLAGS: "-DODB_DATABASE_TYPE:STRING=sqlite"
   tags:
     - Windows10
 
 build-sqlite_windows11:
+  extends: [.build_windows_template, .rules_template]
   stage: build_sqlite
-  interruptible: true
+  needs: [test-pgsql_windows11]
   variables:
-    GIT_LFS_SKIP_SMUDGE: 0
-    CMAKE_GENERATOR: "MinGW Makefiles" # Вынесли сюда, теперь работает для всех правил
-  needs: 
-    - job: clear-windows11
-  rules:
-    - if: $CI_COMMIT_TAG
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release"
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE" 
-    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        CMAKE_FLAGS: "-DCMAKE_BUILD_TYPE=Release -DBUILD_DOXYGEN_DOC=ON -DENABLE_SANITIZERS=ON"
-  before_script:
-    - Get-ChildItem ./                 
-    - if (Test-Path build) { Remove-Item -Recurve -Force build }
-    - New-Item -ItemType Directory -Force -Path build
-  script:
-    - cd build
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - $env:CPATH = "C:\Dev\orm_odb\include"
-    - cmake $env:CMAKE_FLAGS "-DCMAKE_PREFIX_PATH=C:/Dev/orm_odb;C:/Dev/gtest" .. 
-    - cmake --build .
-  artifacts:
-    expire_in: 1 hour
-    paths:
-      - build/
+    CMAKE_FLAGS: "-DODB_DATABASE_TYPE:STRING=sqlite"
   tags:
     - Windows11
 
 # ==========================================
 # ТЕСТИРОВАНИЕ SQLITE
 # ==========================================
-test-sqIte_debian13:
-  stage: test_sqIte
-  interruptible: true
-  needs:
-    - job: build-sqlite_debian13 
-      artifacts: true
-  script:
-    - cd build
-    - ctest --output-on-failure 
-  tags:
-    - Debian13Runner
+test-sqlite_debian13:
+  extends: [.test_linux_template, .rules_template]
+  stage: test_sqlite
+  needs: [build-sqlite_debian13]
 
-test-sqIte_arch-docker:
-  stage: test_sqIte
-  image: ubuntu2204_forprojectcontrol-cpp-dev
-  interruptible: true
-  needs: 
-    - job: build-sqlite_arch-docker
-      artifacts: true
-  script:
-    - cd build
-    - ctest --output-on-failure
-  tags:
-    - Ubuntu.24
+test-sqlite_arch-docker:
+  extends: [.test_docker_template, .rules_template]
+  stage: test_sqlite
+  needs: [build-sqlite_arch-docker]
 
-test-sqIte_windows10:
-  stage: test_sqIte
-  interruptible: true
-  needs:
-    - job: build-sqlite_windows10 
-      artifacts: true
-  script:
-    - if (Test-Path build) { cd build }
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - ctest --output-on-failure
+test-sqlite_windows10:
+  extends: [.test_windows_template, .rules_template]
+  stage: test_sqlite
+  needs: [build-sqlite_windows10]
   tags:
     - Windows10
 
-test-sqIte_windows11:
-  stage: test_sqIte
-  interruptible: true
-  needs:
-    - job: build-sqlite_windows11 
-      artifacts: true
-  script:
-    - if (Test-Path build) { cd build }
-    - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-    - ctest --output-on-failure
+test-sqlite_windows11:
+  extends: [.test_windows_template, .rules_template]
+  stage: test_sqlite
+  needs: [build-sqlite_windows11]
   tags:
     - Windows11
 
 # ==========================================
-# ДИСТРИБУЦИЯ
+# ДИСТРИБУЦИЯ (раскомментируйте, когда будете готовы)
 # ==========================================
-
 # distr-debian13:
 #   stage: distr
-#   interruptible: true
-#   needs:
-#     - job: build-debian13
-#       artifacts: true
+#   extends: .rules_template
+#   needs: [test-sqlite_debian13]
 #   script:
 #     - cd build
 #     - cpack -G DEB
 #   artifacts:
-#     expire_in: 1 hour
 #     paths:
-#       - build/
+#       - build/*.deb
 #   tags:
 #     - Debian13Runner
-
-# distr-arch-docker:
-#   stage: distr
-#   image: ubuntu2204_forprojectcontrol-cpp-dev
-#   interruptible: true
-#   needs:
-#     - job: build-arch-docker
-#       artifacts: true
-#   script:
-#     - cd build
-#     - cpack -G DEB
-#   artifacts:
-#     expire_in: 1 hour
-#     paths:
-#       - build/
-#   tags:
-#     - Ubuntu.24
-
-# distr-windows10:
-#   stage: distr
-#   interruptible: true
-#   needs:
-#     - job: build-windows10
-#       artifacts: true
-#   script:
-#     - if (Test-Path build) { cd build }
-#     - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-#     - cpack -G DEB
-#   artifacts:
-#     expire_in: 1 hour
-#     paths:
-#       - build/
-#   tags:
-#     - Windows10
-
-# distr-windows11:
-#   stage: distr
-#   interruptible: true
-#   needs:
-#     - job: build-windows11
-#       artifacts: true
-#   script:
-#     - if (Test-Path build) { cd build }
-#     - $env:PATH = "C:\Dev\MinGW\bin;C:\Dev\orm_odb\bin;" + $env:PATH
-#     - cpack -G DEB
-#   artifacts:
-#     expire_in: 1 hour
-#     paths:
-#       - build/
-#   tags:
-#     - Windows11
