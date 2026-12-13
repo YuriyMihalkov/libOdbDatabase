@@ -1,4 +1,5 @@
 stages:
+  - check_env
   - build_pgsql
   - test_pgsql
   - build_sqlite
@@ -6,7 +7,43 @@ stages:
   - distr
 
 # ==========================================
-# ОБЩИЕ ПРАВИЛА (чтобы не дублировать в каждом джобе)
+# ПРОВЕРКА ОКРУЖЕНИЯ (отладка путей)
+# ==========================================
+show_dir_linux:
+  stage: check_env
+  script:
+    - pwd
+    - ls -la
+  tags:
+    - Debian13Runner
+
+show_dir_arch_docker:
+  stage: check_env
+  image: ubuntu2204_forprojectcontrol-cpp-dev
+  script:
+    - pwd
+    - ls -la
+  tags:
+    - Ubuntu.24
+
+show_dir_win10:
+  stage: check_env
+  script:
+    - Get-Location
+    - Get-ChildItem ./
+  tags:
+    - Windows10
+
+show_dir_win11:
+  stage: check_env
+  script:
+    - Get-Location
+    - Get-ChildItem ./
+  tags:
+    - Windows11
+
+# ==========================================
+# ОБЩИЕ ПРАВИЛА
 # ==========================================
 .rules_template:
   rules:
@@ -99,7 +136,7 @@ stages:
     CMAKE_PREFIX_PATH: "C:/Dev/orm_odb;C:/Dev/orm_odb/libodb;C:/Dev/orm_odb/libodb-pgsql;C:/Dev/gtest"
   before_script:
     - Get-ChildItem ./
-    - if (Test-Path build) { Remove-Item -Recurse -Force build } # Исправлена опечатка
+    - if (Test-Path build) { Remove-Item -Recurse -Force build }
     - New-Item -ItemType Directory -Force -Path build
   script:
     - cd build
@@ -125,21 +162,25 @@ stages:
 # ==========================================
 build-pgsql_debian13:
   extends: [.build_linux_template, .rules_template]
+  needs: [show_dir_linux]
   tags:
     - Debian13Runner
 
 build-pgsql_arch-docker:
   extends: [.build_docker_template, .rules_template]
+  needs: [show_dir_arch_docker]
   tags:
     - Ubuntu.24
 
 build-pgsql_windows10:
   extends: [.build_windows_template, .rules_template]
+  needs: [show_dir_win10]
   tags:
     - Windows10
 
 build-pgsql_windows11:
   extends: [.build_windows_template, .rules_template]
+  needs: [show_dir_win11]
   tags:
     - Windows11
 
@@ -227,19 +268,3 @@ test-sqlite_windows11:
   needs: [build-sqlite_windows11]
   tags:
     - Windows11
-
-# ==========================================
-# ДИСТРИБУЦИЯ (раскомментируйте, когда будете готовы)
-# ==========================================
-# distr-debian13:
-#   stage: distr
-#   extends: .rules_template
-#   needs: [test-sqlite_debian13]
-#   script:
-#     - cd build
-#     - cpack -G DEB
-#   artifacts:
-#     paths:
-#       - build/*.deb
-#   tags:
-#     - Debian13Runner
