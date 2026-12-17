@@ -49,6 +49,7 @@ public:
     /// @param obj объект для добавления
     /// @return true, если объект добавлен, false, если объект не добавлен
     template <typename T> static bool add(T& obj);
+    template <typename T> static bool add(T&& obj); 
 
     /// Добавляет объект типа T в базу данных и возвращает его идентификатор
     /// @param obj объект для добавления

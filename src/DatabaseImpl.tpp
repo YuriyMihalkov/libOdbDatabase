@@ -209,6 +209,12 @@ bool Database::add(T& obj) {
 }
 
 template <typename T>
+bool Database::add(T&& obj) {
+    T local = std::move(obj);      
+    return add(local);             
+}
+
+template <typename T>
 unsigned long Database::addAndGetId(T& obj) {
     if (!add(obj)) {
         return 0;
