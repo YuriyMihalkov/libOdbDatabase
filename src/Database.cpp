@@ -28,12 +28,16 @@ bool Database::remove() {
 
 void Database::dropAllTable() {
     try {
-        std::vector<std::string> tables = Database::getTablesBySchema("");
         std::lock_guard<std::mutex> lock(dbMutex);
-        for (const auto& tableName : tables) {
-            Database::dropTable(tableName);
-        }
+        odb::database& database = DatabaseManager::instance().getDatabase();
+        odb::transaction transaction(database.begin());
 
+        if (odb::schema_catalog::exists(database, "")) {
+            odb::schema_catalog::drop_schema(database, "");
+        }
+        odb::schema_catalog::create_schema(database, "");
+
+        transaction.commit();
     } catch (const std::exception& error) {
         std::cerr << "Ошибка при очистке таблиц: " << error.what() << std::endl;
     }
@@ -45,16 +49,24 @@ std::vector<std::string> Database::getTablesBySchema(const std::string& schemaNa
     try {
         odb::database& database = DatabaseManager::instance().getDatabase();
         odb::transaction transaction(database.begin());
+
+#if defined(ODB_DATABASE_TYPE_SQLITE)
+        (void)schemaName;
+        odb::result<SchemaTableView> result(database.query<SchemaTableView>());
+        for (const SchemaTableView& row : result) {
+            tables.push_back(row.table_name);
+        }
+#else
         std::string lowerSchema = schemaName;
         std::transform(lowerSchema.begin(), lowerSchema.end(), lowerSchema.begin(), 
                        [](unsigned char c){ return std::tolower(c); });
 
         std::string sqlWhere = "WHERE table_schema = '" + lowerSchema + "' AND table_type = 'BASE TABLE'";
         odb::result<SchemaTableView> result(database.query<SchemaTableView>(odb::query<SchemaTableView>(sqlWhere)));
-
         for (const SchemaTableView& row : result) {
             tables.push_back(row.table_name);
         }
+#endif
         
         transaction.commit();
     } catch (const odb::exception& error) {
@@ -72,7 +84,12 @@ void Database::dropTable(const std::string& tableName) {
         odb::database& database = DatabaseManager::instance().getDatabase();
         odb::connection_ptr connection = database.connection();
         odb::transaction transaction(connection->begin());
+
+#if defined(ODB_DATABASE_TYPE_SQLITE)
+        std::string sql = "DROP TABLE IF EXISTS \"" + tableName + "\";";
+#else
         std::string sql = "DROP TABLE IF EXISTS \"" + tableName + "\" CASCADE;";
+#endif
         connection->execute(sql);
         transaction.commit();
         std::cout << "[Database] Таблица \"" << tableName << "\" успешно удалена." << std::endl;

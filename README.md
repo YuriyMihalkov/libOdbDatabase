@@ -1,22 +1,27 @@
-# C++ OdbDatabase (PostgreSQL/Sqlite)
+# C++ OdbDatabase (PostgreSQL / SQLite)
 
-Легковесная объектно-ориентированная обертка над ORM-библиотекой **ODB** для C++. Проект предоставляет удобный шаблонный CRUD-интерфейс для работы с сущностями и ориентирован на работу с СУБД **PostgreSQL**, при необходимости могут быть легко поддержаны остальные платформы, поддерживаемые библиотекой **ODB**.
+Легковесная объектно-ориентированная обёртка над ORM-библиотекой **ODB** для C++. Проект предоставляет удобный шаблонный CRUD-интерфейс для работы с сущностями и поддерживает **PostgreSQL** и **SQLite** (выбор — на этапе конфигурации CMake).
 
 ## Цель создания
 
-Максимально упростить работу с реляционной базой данных, без необходимости написания больших объемов кода.
+Максимально упростить работу с реляционной базой данных — без написания больших объёмов кода и без привязки к конкретной СУБД.
 
 ## 🚀 Особенности
-* **Полиморфная модель данных**: Базовый класс `Database` размечен прагмой `#pragma db object polymorphic`, что позволяет прозрачно наследовать от него любые таблицы и сущности БД.
-* **Шаблонный CRUD**: Универсальные методы `save()`, `actual()`, `update()` и `remove()` для управления записями без написания сырого SQL.
-* **Потокобезопасность**: Все критические операции синхронизированы с помощью внутреннего `std::mutex`.
-* **Инспекция схем PostgreSQL**: Встроенная поддержка получения списка таблиц напрямую из системного каталога `information_schema.tables` и функции безопасной очистки данных (`Drop`).
+
+- **Полиморфная модель данных**: базовый класс `Database` размечен прагмой `#pragma db object polymorphic`, что позволяет прозрачно наследовать от него любые сущности БД.
+- **Шаблонный CRUD**:
+  - экземплярные методы — `save()`, `actual()`, `update()`, `remove()`;
+  - статические методы — `add(obj)`, `addAndGetId(obj)`, `get<T>(id)`, `getAll<T>()`, `remove<T>(id)`, `clear<T>()`;
+  - поиск по произвольному полю — `find<T>(fieldName, value)`.
+- **Потокобезопасность**: все критические операции синхронизированы внутренним `std::mutex`.
+- **Кроссплатформенность**: выбор СУБД задаётся при конфигурации (`-DODB_DATABASE_TYPE=sqlite` или `pgsql`). Один и тот же код работает с обеими.
+- **Инспекция схем** (`getTablesBySchema`, `dropTable`, `dropAllTable`) — автоматически разводится по диалектам SQLite/PostgreSQL.
 
 ## ⚙️ Особенности использования
 
-* Все классы объектов, которые планируется разместить в SQL-базе данных должны находиться в папке **"entities_database"** для автоматического добавления их в компилятор ODB ORM. Данная папка может находиться в любом месте проекта, так же их может быть несколько и все они будут обработаны при сборке проекта. 
-* Классы объектов должны наследоваться от класса **"Database"**
-* В классах должна быть указана специальная прагма, согласно [мануалу](https://www.codesynthesis.com/products/odb/doc/manual.xhtml#14) ODB ODB. Примеры такого класса имеются примерах использования.
+- Все классы-сущности должны лежать в папке **`entities_database`** — CMake автоматически передаёт их ODB-компилятору. Папок может быть несколько, все будут обработаны.
+- Классы-сущности должны наследоваться от **`Database`**.
+- В классах должна быть указана прагма `#pragma db object` (см. [мануал ODB](https://www.codesynthesis.com/products/odb/doc/manual.xhtml#14)).
 
 ---
 
@@ -44,28 +49,28 @@
 
 ## 🛠️ Требования к окружению
 
-Перед сборкой проекта убедитесь, что в вашей системе установлены следующие компоненты:
+1. **Компилятор C++** с поддержкой C++20 (GCC 10+, Clang 11+, MSVC 2019+).
+2. **CMake** ≥ 3.15.
+3. **Клиентская библиотека выбранной СУБД**:
+   - PostgreSQL — `libpq-dev`;
+   - SQLite — `libsqlite3-dev`.
+4. **ODB-компилятор** — утилита `odb` в `PATH`.
+5. **Runtime-библиотеки ODB**: `libodb` + `libodb-pgsql` **или** `libodb-sqlite`.
 
-1. **Компилятор C++** с поддержкой стандарта C++17 или выше (GCC, Clang).
-2. **Система сборки CMake** версии 3.15 или выше.
-3. **Клиентские библиотеки PostgreSQL**: `libpq-dev` (для Linux) или официальный PostgreSQL SDK.
-4. **Компилятор ODB**: утилита командной строки `odb`.
-5. **Рантайм-библиотеки ODB для PostgreSQL**: `libodb`, а атк же `libodb-pgsql` или `libodb-sqlite`.
+### Установка (Ubuntu / Debian)
 
-### Установка dependencies (на примере Ubuntu/Debian):
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential cmake libpq-dev
 sudo apt install postgresql-server-dev-all postgresql sqlite3
-sudo apt-get install odb libodb-dev libodb-pgsql-dev libodb-sqlite
+sudo apt-get install odb libodb-dev libodb-pgsql-dev libodb-sqlite-dev
 ```
 
 ---
 
 ## 💻 Пример использования
 
-### 1. Создание сущности (Entity)
-Чтобы отобразить C++ класс в таблицу PostgreSQL, унаследуйте его от `Database`:
+### 1. Создание сущности
 
 ```cpp
 // tests/entities_database/User.hpp
@@ -74,57 +79,88 @@ sudo apt-get install odb libodb-dev libodb-pgsql-dev libodb-sqlite
 #include <string>
 
 #pragma db object table("users")
-class Users : public Database {
+class User : public Database {
 public:
     User() = default;
-    User(std::string name, std::string email) 
+    User(std::string name, std::string email)
         : name(std::move(name)), email(std::move(email)) {}
 
     std::string name;
 
     #pragma db type("VARCHAR(255)") unique
     std::string email;
+
+    int age = 0;
 };
 ```
 
-### 2. CRUD операции и работа с базой
+### 2. CRUD-операции
+
 ```cpp
 #include "Database.hpp"
 #include "entities_database/User.hpp"
 #include <iostream>
 
 int main() {
-    // 1. Создание и сохранение объекта в PostgreSQL
-    Users user = User("Иван", "ivan@example.com");
-    if (user.save()) {
-        std::cout << "Пользователь сохранен в PG с ID: " << user->id << std::endl;
+    // 1. Добавление нового объекта (статический метод)
+    User user("Иван", "ivan@example.com");
+    unsigned long userId = Database::addAndGetId(user);
+    if (userId != 0) {
+        std::cout << "Пользователь добавлен с ID: " << userId << std::endl;
     }
 
     // 2. Получение объекта по ID
-    unsigned long userId = user->id;
-    std::shared_ptr<User> loadedUser = Database::get<User>(userId);
-    
-    if (loadedUser) {
-        std::cout << "Загружен из PG: " << loadedUser->name << std::endl;
+    auto loaded = Database::get<User>(userId);
+    if (loaded) {
+        std::cout << "Загружен: " << loaded->name << std::endl;
     }
 
-    // 3. Обновление данных
-    user->name = "Иван Измененный";
-    user->update();
+    // 3. Обновление (экземплярный метод)
+    user.email = "ivan.new@example.com";
+    user.update();
 
-    // 4. Удаление объекта
-    user->remove<User>();
+    // 4. Актуализация (перечитать поля из БД)
+    loaded->actual();
 
-    // 5. Работа со схемой PostgreSQL
+    // 5. Поиск по произвольному полю
+    auto found = Database::find<User>("name", std::string("Иван"));
+    if (found) {
+        std::cout << "Найдено: " << found->size() << std::endl;
+    }
+
+    // 6. Удаление — два эквивалентных способа
+    Database::remove<User>(user.id);   // статический, по id
+    // или:
+    // loaded->remove();                // экземплярный
+
+    // 7. Полная очистка таблицы (данные, схема остаётся)
+    Database::clear<User>();
+
+    // 8. Инспекция схем
     auto tables = Database::getTablesBySchema("public");
-    std::cout << "Список таблиц в схеме public:\n";
-    for (const auto& table : tables) {
-        std::cout << " - " << table << "\n";
+    for (const auto& t : tables) {
+        std::cout << " - " << t << "\n";
     }
+
+    // 9. Сброс схемы к пустому состоянию (удалить + пересоздать)
+    Database::dropAllTable();
 
     return 0;
 }
 ```
+
+### Важно про экземплярные vs статические методы
+
+| Метод | Что делает | Когда использовать |
+|---|---|---|
+| `obj.save()` | `persist(this)` — сохранить **текущий** объект | Только что созданный объект |
+| `Database::add(obj)` | `persist(obj)` — сохранить **переданный** объект | Тот же сценарий, но без вызова через `this` |
+| `Database::addAndGetId(obj)` | То же + вернуть `id` | Нужен идентификатор для дальнейших связей |
+| `obj.update()` | `update(this)` | Обновить поля существующей записи |
+| `obj.actual()` | Перечитать поля из БД | Сбросить локальные изменения |
+| `obj.remove()` | `erase(this)` | Удалить загруженный/сохранённый объект |
+| `Database::remove<T>(id)` | `load(id)` + `erase()` | Удалить по идентификатору без предварительной загрузки |
+| `Database::clear<T>()` | `erase_query<T>()` | Очистить все строки таблицы (схема цела) |
 
 ---
 
@@ -218,10 +254,28 @@ cmake --build .
 
 ## 🧪 Запуск тестов
 
-Перед запуском тестов убедитесь, что у вас поднят тестовый инстанс PostgreSQL, а параметры подключения в `DatabaseManager.hpp` или переменные окружения настроены корректно.
-
 ```bash
 cd build
 ctest --output-on-failure
 ```
+
+Ожидается **21/21 passed**. Все тесты self-contained — можно запускать в любом порядке и по одному:
+
+```bash
+./tests/tests_main                                        # все 21
+./tests/tests_main --gtest_filter='DatabaseTest.Add*'     # только add-тесты
+./tests/tests_main --gtest_shuffle --gtest_repeat=5       # проверка независимости
+```
+
+Для тестов **PostgreSQL** предварительно поднимите тестовый инстанс и проверьте параметры подключения в `config.h` (или `DatabaseManager.hpp`).
+
 ---
+
+## 🔍 Заметки по реализации
+
+- **`dropAllTable()`** реализован через `odb::schema_catalog::drop_schema()` + `create_schema()`. Это **удаляет** все таблицы выбранной схемы и **сразу пересоздаёт** её пустой — БД остаётся работоспособной. Ручной обход таблиц с `DROP TABLE` не используется, так как:
+  - на PostgreSQL требуется `CASCADE`;
+  - на SQLite `CASCADE` не поддерживается, а порядок удаления зависит от FK;
+  - `schema_catalog` сам разбирается с порядком и полиморфными иерархиями.
+- **`getTablesBySchema()`** на SQLite игнорирует `schemaName` (в SQLite нет схем) и читает `sqlite_master`, исключая служебные таблицы (`sqlite_%`). На PostgreSQL используется `information_schema.tables`.
+- **`remove<T>(id)`** делает `load<T>(id)` + `erase()`, а не `erase_query<T>(id = ...)` — для полиморфных иерархий это надёжнее и возвращает корректный `false` на несуществующий `id`.

@@ -45,6 +45,16 @@ public:
     /// @return true, если объект удален, false, если объект не найден
     template <typename T> static bool remove(const unsigned long id);
 
+    /// Добавляет объект типа T в базу данных
+    /// @param obj объект для добавления
+    /// @return true, если объект добавлен, false, если объект не добавлен
+    template <typename T> static bool add(T& obj);
+
+    /// Добавляет объект типа T в базу данных и возвращает его идентификатор
+    /// @param obj объект для добавления
+    /// @return идентификатор добавленного объекта или 0 в случае ошибки
+    template <typename T> static unsigned long addAndGetId(T& obj);
+
     /// Получает объект типа T по его идентификатору
     /// @param id идентификатор объекта в базе данных
     /// @return объект типа T или пустой объект, если объект не найден
@@ -84,10 +94,16 @@ private:
     /// Удаляет объект из базы данных
     /// @return true, если объект обновлен, false, если объект не обновлен 
     template <typename T> bool remove_impl();
- 
+
+    /// Добавляет объект типа T в базу данных и возвращает его идентификатор
+    template <typename T> static bool add_impl(T& obj);    
 };
 
+#if defined(ODB_DATABASE_TYPE_SQLITE)
+#pragma db view query("SELECT name AS table_name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+#else
 #pragma db view query("SELECT table_name FROM information_schema.tables")
+#endif
 struct SchemaTableView {
     std::string table_name; 
 };

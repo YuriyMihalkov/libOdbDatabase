@@ -27,9 +27,11 @@ endif()
 
 # Выбираем тип базы данных
 if(ODB_DATABASE_TYPE STREQUAL "pgsql")
-    set(ODB_TARGET_NAME ODB::pgsql)    
+    set(ODB_TARGET_NAME ODB::pgsql)   
+    set(ODB_TYPE_DEFINE ODB_DATABASE_TYPE_PGSQL) 
 elseif(ODB_DATABASE_TYPE STREQUAL "sqlite")
     set(ODB_TARGET_NAME ODB::sqlite)
+    set(ODB_TYPE_DEFINE ODB_DATABASE_TYPE_SQLITE)
 else()
     message(FATAL_ERROR "Unknown database type: '${ODB_DATABASE_TYPE}'. Supported types are: pgsql, sqlite")
 endif()
@@ -116,6 +118,7 @@ add_custom_command(
            "${CMAKE_CURRENT_BINARY_DIR}/Database-odb.ixx"
     COMMAND ${ODB_EXECUTABLE}
             --std c++20 --database ${ODB_DATABASE_TYPE} --generate-query --generate-schema --schema-format embedded
+            -D${ODB_TYPE_DEFINE}            # <-- ДОБАВИТЬ ЭТУ СТРОКУ
             --output-dir "${CMAKE_CURRENT_BINARY_DIR}"
             -I "${ODB_INCLUDE_DIRS}"
             -I "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -124,7 +127,6 @@ add_custom_command(
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/Database.hpp"
     VERBATIM
 )
-
 # =====================================================================
 # 2. Динамическая генерация для сущностей из entities_database
 # =====================================================================
@@ -150,6 +152,7 @@ foreach(header IN LISTS HANDLER_ENTIRES_PATHS)
                 "${CMAKE_CURRENT_BINARY_DIR}/${name_we}-odb.ixx"
         COMMAND ${ODB_EXECUTABLE}
                 --std c++20 -d ${ODB_DATABASE_TYPE} --generate-query --generate-schema --schema-format embedded
+                -D${ODB_TYPE_DEFINE}     
                 --output-dir "${CMAKE_CURRENT_BINARY_DIR}"
                 -I "${ODB_INCLUDE_DIRS}"
                 -I "${CMAKE_CURRENT_SOURCE_DIR}/include" 
